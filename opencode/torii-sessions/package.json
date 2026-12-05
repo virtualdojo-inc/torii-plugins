@@ -1,0 +1,10 @@
+{
+ "name": "torii-sessions",
+ "version": "0.2.0",
+ "type": "module",
+ "main": "index.ts",
+ "private": true,
+ "scripts": {
+  "test": "bun test"
+ }
+}

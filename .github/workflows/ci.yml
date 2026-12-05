@@ -1,0 +1,52 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  opencode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun test
+        working-directory: opencode/torii-sessions
+
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: JSON parses, marketplace points at the plugin, commands and skills have frontmatter
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+          root = pathlib.Path(".")
+          for p in [".claude-plugin/marketplace.json",
+                    "claude-code/torii-sessions/.claude-plugin/plugin.json",
+                    "claude-code/torii-sessions/.mcp.json",
+                    "claude-code/torii-sessions/hooks/hooks.json",
+                    "opencode/torii-sessions/package.json"]:
+              json.loads((root / p).read_text())
+          mk = json.loads((root / ".claude-plugin/marketplace.json").read_text())
+          assert mk["name"] == "virtualdojo-torii"
+          (entry,) = mk["plugins"]
+          plugin_dir = root / entry["source"]
+          plugin = json.loads((plugin_dir / ".claude-plugin/plugin.json").read_text())
+          assert plugin["name"] == entry["name"] == "torii-sessions"
+          assert re.fullmatch(r"\d+\.\d+\.\d+", plugin["version"]), "plugin.json needs a semver version"
+          files = list(plugin_dir.glob("commands/*.md")) + list(plugin_dir.glob("skills/*/SKILL.md")) \
+              + list(root.glob("opencode/torii-sessions/commands/*.md")) + [root / "opencode/torii-sessions/skill/SKILL.md"]
+          for f in files:
+              assert f.read_text().startswith("---\n"), f"{f} has no frontmatter"
+          cmds = lambda d: sorted(p.name for p in d.glob("commands/*.md"))
+          assert cmds(plugin_dir) == cmds(root / "opencode/torii-sessions") == \
+              ["torii-act.md", "torii-session.md", "torii-update.md"]
+          print("ok", len(files), "files")
+          PY
+      - name: nothing that looks like a secret
+        run: |
+          if grep -rEn "(client_secret|BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})" . --exclude-dir=.git --exclude=ci.yml; then exit 1; fi

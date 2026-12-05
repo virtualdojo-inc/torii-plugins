@@ -1,0 +1,14 @@
+{"hooks": {
+  "SessionStart": [{"hooks": [
+    {"type": "mcp_tool", "server": "plugin:torii-sessions:torii", "tool": "session_register", "timeout": 15,
+     "input": {"session_id": "${session_id}", "surface": "claude-code"}}
+  ]}],
+  "UserPromptSubmit": [{"hooks": [
+    {"type": "mcp_tool", "server": "plugin:torii-sessions:torii", "tool": "session_inbox", "timeout": 15,
+     "input": {"session_id": "${session_id}", "mark": "notify", "hook": "prompt", "surface": "claude-code"}}
+  ]}],
+  "Stop": [{"hooks": [
+    {"type": "mcp_tool", "server": "plugin:torii-sessions:torii", "tool": "session_inbox", "timeout": 15,
+     "input": {"session_id": "${session_id}", "mark": "act", "hook": "stop", "continuing": "${stop_hook_active}", "surface": "claude-code"}}
+  ]}]
+}}

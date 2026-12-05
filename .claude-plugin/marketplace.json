@@ -1,0 +1,12 @@
+{
+  "name": "virtualdojo-torii",
+  "owner": {"name": "VirtualDojo"},
+  "metadata": {"description": "Torii plugins for Claude Code. Install through the Torii MCP prompt `setup-sessions`."},
+  "plugins": [
+    {
+      "name": "torii-sessions",
+      "source": "./claude-code/torii-sessions",
+      "description": "Cross-Talk between your own Claude Code sessions and your other tools through Torii: hooks, commands and a skill."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "torii-sessions",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Cross-Talk between your own coding sessions through Torii. Hooks tell a session what is waiting, by handle and count only; a message is read with session_read, as data.",
   "author": {
     "name": "VirtualDojo"

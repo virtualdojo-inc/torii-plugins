@@ -1,4 +1,4 @@
-// Tests for the idle poller. Run with: node --test hooks/
+// Tests for the idle poller. Run with: node --test hooks/poll.test.mjs
 //
 // A fake Torii stands in for the real MCP endpoint, so these cover the poller's own behaviour — what it
 // sends, when it wakes, when it stays quiet, and the one-poller-per-session lock — without a live session.

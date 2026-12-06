@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Adapter, MARKER, PENDING_MS, Torii, fileStore, login, noteText, steerText, type Inbox } from "./index"
+import { Adapter, MARKER, PENDING_MS, Torii, fileStore, login, newShared, noteText, processShared, steerText, type Inbox } from "./index"
 import { mkdtempSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -214,4 +214,67 @@ test("login refuses a token with more than session.hook", async () => {
   await expect(login("https://t", store, { fetcher: f as any, announce: () => {},
     open: (u) => { const x = new URL(u); fetch(`${x.searchParams.get("redirect_uri")}?code=c&state=${x.searchParams.get("state")}`) } })).rejects.toThrow("expected only")
   expect(store.load()).toBeNull()
+})
+
+// ------------------------------------------------- several copies of the plugin in one opencode process
+
+function siblings(n: number, inbox: (c: Call) => Inbox) {
+  const shared = newShared()
+  const prompts: string[] = []
+  const calls: Call[] = []
+  const copies = Array.from({ length: n }, () => new Adapter({
+    async call(tool: string, args: any) {
+      calls.push({ tool, args })
+      return tool === "session_register" ? { registered: true } : inbox({ tool, args })
+    },
+  } as any, { async prompt(_s: string, text: string) { prompts.push(text); return `msg_${prompts.length}` } }, () => {}, shared))
+  return { copies, prompts, calls, shared }
+}
+
+test("four copies in one process steer a waiting message into a session once, and claim it once", async () => {
+  const h = siblings(4, waiting())
+  const delivered = await Promise.all(h.copies.map((a) => a.onIdle("s1")))
+  expect(delivered.filter(Boolean)).toHaveLength(1)
+  expect(h.prompts).toHaveLength(1)
+  await Promise.all(h.copies.map((a) => a.onDelivered("s1")))   // every copy sees the event
+  expect(h.calls.filter((c) => c.args.mark === "act" && c.args.continuing === false)).toHaveLength(1)
+  expect(h.shared.pending.size).toBe(0)
+})
+
+test("a copy whose delivery failed releases the session, so a sibling can deliver", async () => {
+  const shared = newShared()
+  const ok: string[] = []
+  const torii = { async call(tool: string, args: any) { return tool === "session_register" ? {} : waiting()({ tool, args }) } }
+  const bad = new Adapter(torii as any, { async prompt() { throw new Error("boom") } }, () => {}, shared)
+  const good = new Adapter(torii as any, { async prompt(_s: string, t: string) { ok.push(t); return "m" } }, () => {}, shared)
+  expect(await bad.onIdle("s1")).toBe(false)
+  expect(await good.onIdle("s1")).toBe(true)
+  expect(ok).toHaveLength(1)
+})
+
+test("a sibling's stale hold is taken over after PENDING_MS", async () => {
+  const h = siblings(2, waiting())
+  expect(await h.copies[0].onIdle("s1")).toBe(true)
+  expect(await h.copies[1].onIdle("s1")).toBe(false)
+  h.shared.pending.set("s1", Date.now() - PENDING_MS)
+  expect(await h.copies[1].onIdle("s1")).toBe(true)
+  expect(h.prompts).toHaveLength(2)
+})
+
+test("four copies annotate a person's prompt once", async () => {
+  const h = siblings(4, waiting())
+  const notes = await Promise.all(h.copies.map((a) => a.onPrompt("s1", "m1", "hello")))
+  expect(notes.filter((n) => n !== null)).toHaveLength(1)
+})
+
+test("the steer and the note tell a model without session_read to stop, not to hunt for credentials", () => {
+  for (const t of [steerText(1, ["cc-ab12"], [5]), noteText(waiting()({ tool: "session_inbox", args: {} }))!]) {
+    expect(t).toContain("If you have no session_read tool, stop")
+    expect(t).toContain("never look for tokens or credentials")
+  }
+  expect(steerText(1, ["cc-ab12"], [5]).startsWith(MARKER)).toBe(true)
+})
+
+test("setup shares one record per process", () => {
+  expect(processShared()).toBe(processShared())
 })

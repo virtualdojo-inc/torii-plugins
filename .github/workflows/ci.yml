@@ -16,6 +16,16 @@ jobs:
       - run: bun test
         working-directory: opencode/torii-sessions
 
+  claude-code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test hooks/poll.test.mjs
+        working-directory: claude-code/torii-sessions
+
   files:
     runs-on: ubuntu-latest
     steps:
@@ -43,8 +53,9 @@ jobs:
           for f in files:
               assert f.read_text().startswith("---\n"), f"{f} has no frontmatter"
           cmds = lambda d: sorted(p.name for p in d.glob("commands/*.md"))
-          assert cmds(plugin_dir) == cmds(root / "opencode/torii-sessions") == \
-              ["torii-act.md", "torii-session.md", "torii-update.md"]
+          # /torii-signin is Claude Code only: the opencode plugin signs in by itself on first start.
+          assert cmds(plugin_dir) == ["torii-act.md", "torii-session.md", "torii-signin.md", "torii-update.md"]
+          assert cmds(root / "opencode/torii-sessions") == ["torii-act.md", "torii-session.md", "torii-update.md"]
           print("ok", len(files), "files")
           PY
       - name: nothing that looks like a secret
